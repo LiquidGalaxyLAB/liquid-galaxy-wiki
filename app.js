@@ -32,6 +32,16 @@ let wikiIndex = { pages: [] };
 let _currentFile = null;
 // Disconnectable IntersectionObserver for TOC highlighting
 let _tocObserver = null;
+let _navSeq = 0;
+let _navAbort = null;
+
+function navigateTo(file) {
+  if (window.location.hash.slice(1) === file) {
+    loadPage(file);
+  } else {
+    window.location.hash = file;
+  }
+}
 
 // Initialize
 async function init() {
@@ -67,8 +77,7 @@ function renderNav(pages) {
     // [DESIGN] Store filename on element for active-state highlighting
     item.dataset.file = page.file;
     item.addEventListener('click', () => {
-      window.location.hash = page.file;
-      loadPage(page.file);
+      navigateTo(page.file);
       // Collapse drawer on smaller screens
       if (window.innerWidth < 960) {
         drawer.classList.add('collapsed');
@@ -83,6 +92,10 @@ function renderNav(pages) {
 
 // Render the beautiful homepage
 function renderHome() {
+  _navSeq++;
+  _navAbort?.abort();
+  _navAbort = null;
+
   // Clear any pending loader intervals from initial load
   if (window.__initLoaderInterval) {
     clearInterval(window.__initLoaderInterval);
@@ -326,10 +339,9 @@ function _renderDocGrid() {
     title.textContent = page.title;
     item.appendChild(title);
 
-    // Navigate exactly like the sidebar click handler
+    // Navigate via hashchange so each click triggers a single load
     const navigate = () => {
-      window.location.hash = page.file;
-      loadPage(page.file);
+      navigateTo(page.file);
       // Collapse drawer on smaller screens (same as sidebar)
       if (window.innerWidth < 960) {
         drawer.classList.add('collapsed');
@@ -378,6 +390,10 @@ function parseMarkdown(rawContent) {
 
 // Load a specific markdown page
 async function loadPage(filename) {
+  const seq = ++_navSeq;
+  _navAbort?.abort();
+  _navAbort = new AbortController();
+
   // Reset scroll to top immediately so loader is centered at top of viewport
   const contentArea = document.querySelector('.content-area');
   if (contentArea) {
@@ -430,6 +446,7 @@ async function loadPage(filename) {
 
   // added fetchDocStream to fetch doc stream
   const rawMarkdown = await github.fetchDocStream(filename, (partialText) => {
+    if (seq !== _navSeq) return;
     if (!firstChunkTime) {
       firstChunkTime = performance.now();
       console.log(`[Performance] Time to first render (New Way): ${(firstChunkTime - startTime).toFixed(2)} ms`);
@@ -447,7 +464,9 @@ async function loadPage(filename) {
       markdownContent.innerHTML = titleHtml + _bylineHtml(contributor) + markdownHtml;
       lastRenderTime = now;
     }
-  });
+  }, _navAbort.signal);
+
+  if (seq !== _navSeq) return;
 
   // Clear the loader oscillation interval now that content is ready
   if (markdownContent._loaderInterval) {
@@ -513,8 +532,7 @@ function setupEventListeners() {
   const drawerContribute = document.getElementById('drawer-contribute');
   if (drawerContribute) {
     drawerContribute.addEventListener('click', () => {
-      window.location.hash = 'how-to-contribute-to-lg-wiki.md';
-      loadPage('how-to-contribute-to-lg-wiki.md');
+      navigateTo('how-to-contribute-to-lg-wiki.md');
       if (window.innerWidth < 960) {
         drawer.classList.add('collapsed');
       }
