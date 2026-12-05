@@ -57,9 +57,9 @@ export class GitHubService {
    * Fetches a specific markdown file from the public lg-wiki-content repo as a stream.
    * Calls onChunk with the accumulated text as it downloads.
    */
-  async fetchDocStream(filename, onChunk) {
+  async fetchDocStream(filename, onChunk, signal) {
     try {
-      const res = await fetch(`${RAW_BASE}/content/${filename}`);
+      const res = await fetch(`${RAW_BASE}/content/${filename}`, signal ? { signal } : undefined);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       
       if (res.body && typeof res.body.getReader === 'function') {
@@ -80,6 +80,9 @@ export class GitHubService {
           }
           return text;
         } catch (streamErr) {
+          if (streamErr.name === 'AbortError' || signal?.aborted) {
+            return null;
+          }
           console.warn(`Stream reading failed for ${filename}, falling back to res.text():`, streamErr.message);
         }
       }
@@ -89,7 +92,9 @@ export class GitHubService {
       if (onChunk) onChunk(text);
       return text;
     } catch (e) {
-      console.warn(`Could not fetch stream ${filename}:`, e.message);
+      if (e.name !== 'AbortError') {
+        console.warn(`Could not fetch stream ${filename}:`, e.message);
+      }
     }
     return null;
   }
