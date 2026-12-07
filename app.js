@@ -647,10 +647,27 @@ function setupEventListeners() {
       activeItem.scrollIntoView({ block: 'nearest' });
     }
   }
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[ch]));
+  }
+
   function highlightText(text, query) {
-    if (!query) return text;
-    const regex = new RegExp(`(${query})`, 'gi');
-    return text.replace(regex, '<span class="mdn-search-highlight">$1</span>');
+    if (!query) return escapeHtml(text);
+    const regex = new RegExp(`(${escapeRegExp(query)})`, 'gi');
+    return text
+      .split(regex)
+      .map((part, i) => (i % 2 === 1 ? `<span class="mdn-search-highlight">${escapeHtml(part)}</span>` : escapeHtml(part)))
+      .join('');
   }
 
   // Render results in the dialog
